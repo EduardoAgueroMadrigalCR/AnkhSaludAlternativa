@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Ventas</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Ventas y facturas</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="perfil.html">Perfil</a>
+        </nav>
+      </header>
+      <section class="section-card card">
+        <h2>Ventas y facturas</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <input type="date" id="fDesde" />
+            <input type="date" id="fHasta" />
+          </div>
+          <select id="fEstado">
+            <option value="">Todas las ventas</option>
+            <option value="Confirmada">Confirmadas</option>
+            <option value="Anulada">Anuladas</option>
+          </select>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnFiltrar">Filtrar</button>
+            <button class="button-secondary" id="btnLimpiar">Limpiar filtros</button>
+          </div>
+          <p id="msgLista" class="status hidden"></p>
+        </div>
+        <div class="tabla-scroll" style="margin-top:14px">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Factura</th><th></th></tr></thead>
+            <tbody id="cuerpo"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-card card hidden" id="seccionDetalle">
+        <h2 id="tituloDetalle">Detalle de la venta</h2>
+        <div class="tabla-scroll">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Código</th><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr></thead>
+            <tbody id="cuerpoDetalle"></tbody>
+          </table>
+        </div>
+        <button class="button-secondary" id="btnCerrarDetalle" style="margin-top:12px">Cerrar</button>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      const yo = U.exigirRol(['Administrador', 'Vendedor']);
+      const $ = (id) => document.getElementById(id);
+
+      async function listar() {
+        try {
+          const lista = await AnkhInv.listarVentas({ desde: $('fDesde').value, hasta: $('fHasta').value, estado: $('fEstado').value });
+          $('cuerpo').innerHTML = lista.map(v => {
+            const facturaEmitida = v.estadoFactura === 'Emitida';
+            return `
+            <tr>
+              <td><strong>${AnkhApi.esc(v.numero)}</strong></td>
+              <td>${U.fechaHora(v.fecha)}</td>
+              <td>${AnkhApi.esc(v.cliente || '—')}</td>
+              <td>${U.moneda(v.total)}</td>
+              <td><span class="etiqueta ${v.estado === 'Confirmada' ? 'etiqueta-ok' : 'etiqueta-alerta'}">${v.estado}</span></td>
+              <td>${v.numeroFactura ? `${AnkhApi.esc(v.numeroFactura)} <small>(${v.estadoFactura})</small>` : '—'}</td>
+              <td style="display:flex; gap:6px; flex-wrap:wrap">
+                <button class="button-secondary boton-chico" data-accion="detalle" data-id="${v.id}" data-numero="${AnkhApi.esc(v.numero)}">Detalle</button>
+                ${v.estado === 'Confirmada' && !facturaEmitida ? `<button class="button-primary boton-chico" data-accion="facturar" data-id="${v.id}">Emitir factura</button>` : ''}
+                ${facturaEmitida ? `<button class="button-secondary boton-chico boton-peligro" data-accion="anular-factura" data-id="${v.idFactura}">Anular factura</button>` : ''}
+                ${v.estado === 'Confirmada' && !facturaEmitida ? `<button class="button-secondary boton-chico boton-peligro" data-accion="anular" data-id="${v.id}">Anular venta</button>` : ''}
+              </td>
+            </tr>`; }).join('');
+          if (lista.length) U.ocultar($('msgLista'));
+          else U.info($('msgLista'), 'No hay ventas con esos criterios');
+        } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+      }
+
+      $('btnFiltrar').addEventListener('click', listar);
+      $('btnLimpiar').addEventListener('click', () => {
+        $('fDesde').value = ''; $('fHasta').value = ''; $('fEstado').value = '';
+        listar();
+      });
+      $('btnCerrarDetalle').addEventListener('click', () => $('seccionDetalle').classList.add('hidden'));
+
+      $('cuerpo').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-accion]');
+        if (!boton) return;
+        const { accion, id } = boton.dataset;
+        try {
+          if (accion === 'detalle') {
+            const lineas = await AnkhInv.detalleVenta(id);
+            $('tituloDetalle').textContent = `Detalle de la venta ${boton.dataset.numero}`;
+            $('cuerpoDetalle').innerHTML = lineas.map(l => `
+              <tr><td>${AnkhApi.esc(l.codigoProducto)}</td><td>${AnkhApi.esc(l.producto)}</td><td>${l.cantidad}</td>
+                  <td>${U.moneda(l.precioUnitario)}</td><td>${U.moneda(l.subtotal)}</td></tr>`).join('');
+            $('seccionDetalle').classList.remove('hidden');
+            $('seccionDetalle').scrollIntoView({ behavior: 'smooth' });
+            return;
+          }
+
+          if (accion === 'facturar') {
+            const f = await AnkhInv.emitirFactura(id);
+            if (f.inconsistencia) {
+
+              AnkhApi.mostrar($('msgLista'), `Factura ${f.numero} emitida, pero la cantidad facturada no coincide con el inventario. Se generó una alerta para revisión del administrador.`, true);
+            } else {
+              AnkhApi.mostrar($('msgLista'), `Factura ${f.numero} emitida. Los movimientos de inventario quedaron vinculados a esa factura.`);
+            }
+          }
+
+          if (accion === 'anular') {
+            const motivo = prompt('Motivo de la anulación de la venta (opcional):');
+            if (motivo === null) return;
+            await AnkhInv.anularVenta(id, motivo);
+            AnkhApi.mostrar($('msgLista'), 'Venta anulada. Las unidades volvieron al inventario.');
+          }
+
+          if (accion === 'anular-factura') {
+            const motivo = prompt('Motivo de la anulación de la factura (opcional):');
+            if (motivo === null) return;
+            await AnkhInv.anularFactura(id, motivo);
+            AnkhApi.mostrar($('msgLista'), 'Factura anulada. Se revirtieron los movimientos de inventario asociados.');
+          }
+          listar();
+        } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+      });
+
+      if (yo) listar();
+    </script>
+  </body>
+</html>

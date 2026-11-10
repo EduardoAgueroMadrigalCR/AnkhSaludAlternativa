@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Inventario</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Inventario y alertas</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="perfil.html">Perfil</a>
+        </nav>
+      </header>
+
+      <section class="section-card card">
+        <h2>Alertas de inventario</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <select id="aEstado">
+              <option value="Abierta">Alertas abiertas</option>
+              <option value="Resuelta">Alertas resueltas</option>
+              <option value="">Todas</option>
+            </select>
+            <button class="button-secondary" id="btnVerificar">Verificar inventario ahora</button>
+          </div>
+          <p id="msgAlertas" class="status hidden"></p>
+        </div>
+        <div id="listaAlertas" style="margin-top:12px"></div>
+      </section>
+
+      <section class="section-card card">
+        <h2>Existencias</h2>
+        <label class="filter-line"><input type="checkbox" id="soloBajo" /> Mostrar solo productos bajo el mínimo</label>
+        <p id="msgExistencias" class="status hidden"></p>
+        <div class="tabla-scroll" style="margin-top:10px">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Código</th><th>Producto</th><th>Marca</th><th>Categoría</th><th>Stock</th><th>Mínimo</th><th>Estado</th><th></th></tr></thead>
+            <tbody id="cuerpoExistencias"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-card card" id="seccionAjuste">
+        <h2>Incremento manual de stock</h2>
+        <div class="form-grid">
+          <select id="jProducto"></select>
+          <div class="row-2">
+            <input type="number" id="jCantidad" min="1" step="1" placeholder="Unidades a incrementar" />
+            <input type="text" id="jMotivo" maxlength="300" placeholder="Motivo del ajuste (obligatorio)" />
+          </div>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnAjustar">Registrar ajuste</button>
+          </div>
+          <p id="msgAjuste" class="status hidden"></p>
+        </div>
+      </section>
+
+      <section class="section-card card">
+        <h2>Solicitudes de ajuste</h2>
+        <p id="msgSolicitudes" class="status hidden"></p>
+        <div class="tabla-scroll">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Fecha</th><th>Producto</th><th>Unidades</th><th>Motivo</th><th>Solicitante</th><th>Estado</th><th></th></tr></thead>
+            <tbody id="cuerpoSolicitudes"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-card card">
+        <h2>Movimientos de inventario</h2>
+        <select id="mProducto" style="margin-bottom:12px"></select>
+        <div class="tabla-scroll">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Cantidad</th><th>Stock</th><th>Motivo</th><th>Factura</th><th>Usuario</th></tr></thead>
+            <tbody id="cuerpoMovimientos"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      const yo = U.exigirRol(['Administrador', 'Encargado de Inventario']);
+      const esAdmin = !!yo && yo.rol === 'Administrador';
+      const $ = (id) => document.getElementById(id);
+
+      const TIPOS_ALERTA = {
+        StockBajo: 'Stock bajo', DiscrepanciaConteo: 'Discrepancia de conteo',
+        InconsistenciaFactura: 'Inconsistencia de factura', ConteoProgramado: 'Conteo programado'
+      };
+      const TIPOS_MOVIMIENTO = {
+        Ingreso: 'Ingreso', AnulacionIngreso: 'Anulación de ingreso', AjusteManual: 'Ajuste manual', AjusteConteo: 'Ajuste por conteo',
+        AjusteEdicion: 'Ajuste por edición', StockInicial: 'Stock inicial', Venta: 'Venta', ReversionVenta: 'Reversión de venta'
+      };
+
+      async function cargarAlertas() {
+        try {
+          const alertas = await AnkhInv.listarAlertas($('aEstado').value);
+          $('listaAlertas').innerHTML = alertas.length ? alertas.map(a => `
+            <div class="alerta-item alerta-${a.tipo}">
+              <div>
+                <span class="etiqueta">${TIPOS_ALERTA[a.tipo] || a.tipo}</span>
+                <div>${AnkhApi.esc(a.mensaje)}</div>
+                <small>${U.fechaHora(a.fechaCreacion)}${a.estado === 'Resuelta' ? ' · resuelta' : ''}</small>
+              </div>
+              ${a.estado === 'Abierta' && a.tipo !== 'StockBajo'
+                ? `<button class="button-secondary boton-chico" data-id="${a.id}">Marcar como revisada</button>` : ''}
+            </div>`).join('') : '<p class="status">No hay alertas.</p>';
+        } catch (error) { AnkhApi.mostrar($('msgAlertas'), error.message, true); }
+      }
+
+      $('aEstado').addEventListener('change', cargarAlertas);
+      $('listaAlertas').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-id]');
+        if (!boton) return;
+        try { await AnkhInv.resolverAlerta(boton.dataset.id); cargarAlertas(); }
+        catch (error) { AnkhApi.mostrar($('msgAlertas'), error.message, true); }
+      });
+
+      $('btnVerificar').addEventListener('click', async () => {
+        try {
+          const r = await AnkhInv.verificarInventario();
+          AnkhApi.mostrar($('msgAlertas'), `Verificación lista: ${r.alertasStockCreadas} alertas de stock nuevas y ${r.conteosHabilitados} conteos habilitados.`);
+          cargarAlertas(); cargarExistencias();
+        } catch (error) { AnkhApi.mostrar($('msgAlertas'), error.message, true); }
+      });
+
+      let existencias = [];
+      async function cargarExistencias() {
+        try {
+          existencias = await AnkhInv.listarInventario($('soloBajo').checked);
+          $('cuerpoExistencias').innerHTML = existencias.map(p => `
+            <tr>
+              <td>${AnkhApi.esc(p.codigoProducto)}</td>
+              <td>${AnkhApi.esc(p.nombre)}</td>
+              <td>${AnkhApi.esc(p.marca)}</td>
+              <td>${AnkhApi.esc(p.categoria)}</td>
+              <td><strong>${p.stock}</strong></td>
+              <td>${esAdmin
+                ? `<input type="number" class="input-num" min="0" step="1" value="${p.stockMinimo}" data-minimo="${p.id}" />`
+                : p.stockMinimo}</td>
+              <td>${p.descontinuado ? '<span class="etiqueta">Descontinuado</span>'
+                  : (p.bajoMinimo ? '<span class="etiqueta etiqueta-alerta">Bajo el mínimo</span>' : '<span class="etiqueta etiqueta-ok">Normal</span>')}</td>
+              <td style="display:flex; gap:6px; flex-wrap:wrap">
+                ${esAdmin ? `<button class="button-secondary boton-chico" data-accion="minimo" data-id="${p.id}">Guardar mínimo</button>` : ''}
+                <button class="button-secondary boton-chico" data-accion="ajustar" data-id="${p.id}">Ajustar</button>
+              </td>
+            </tr>`).join('');
+          if (!existencias.length) U.info($('msgExistencias'), 'No hay productos para mostrar');
+          else U.ocultar($('msgExistencias'));
+        } catch (error) { AnkhApi.mostrar($('msgExistencias'), error.message, true); }
+      }
+
+      $('soloBajo').addEventListener('change', cargarExistencias);
+      $('cuerpoExistencias').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-accion]');
+        if (!boton) return;
+        const { accion, id } = boton.dataset;
+        if (accion === 'ajustar') {
+          $('jProducto').value = id;
+          $('seccionAjuste').scrollIntoView({ behavior: 'smooth' });
+          $('jCantidad').focus();
+        }
+        if (accion === 'minimo') {
+          const entrada = document.querySelector(`input[data-minimo="${id}"]`);
+          try {
+            await AnkhInv.actualizarStockMinimo(id, Number(entrada.value));
+
+            AnkhApi.mostrar($('msgExistencias'), 'Stock mínimo guardado. Se aplicará en la próxima verificación automática del inventario.');
+          } catch (error) { AnkhApi.mostrar($('msgExistencias'), error.message, true); }
+        }
+      });
+
+      $('btnAjustar').addEventListener('click', async () => {
+        try {
+          const r = await AnkhInv.ajustarStock({
+            idProducto: $('jProducto').value || '00000000-0000-0000-0000-000000000000',
+            cantidad: Number($('jCantidad').value) || 0,
+            motivo: $('jMotivo').value
+          });
+          if (r.requiereAprobacion) {
+            AnkhApi.mostrar($('msgAjuste'),
+              `La cantidad supera el límite de ajustes manuales (${r.limite} unidades). Se envió una solicitud para que un administrador la apruebe antes de aplicar el cambio.`);
+          } else {
+            AnkhApi.mostrar($('msgAjuste'), `Ajuste registrado con su justificación. El nuevo stock es ${r.stockNuevo}.`);
+          }
+          $('jCantidad').value = ''; $('jMotivo').value = '';
+          cargarExistencias(); cargarSolicitudes(); cargarMovimientos(); cargarAlertas();
+        } catch (error) { AnkhApi.mostrar($('msgAjuste'), error.message, true); }
+      });
+
+      async function cargarSolicitudes() {
+        try {
+          const lista = await AnkhInv.listarSolicitudes('');
+          $('cuerpoSolicitudes').innerHTML = lista.map(s => `
+            <tr>
+              <td>${U.fechaHora(s.fechaSolicitud)}</td>
+              <td>${AnkhApi.esc(s.codigoProducto)} · ${AnkhApi.esc(s.producto)}</td>
+              <td>+${s.cantidad}</td>
+              <td>${AnkhApi.esc(s.motivo)}</td>
+              <td>${AnkhApi.esc(s.solicitante || '—')}</td>
+              <td><span class="etiqueta ${s.estado === 'Aprobada' ? 'etiqueta-ok' : (s.estado === 'Pendiente' ? '' : 'etiqueta-alerta')}">${s.estado}</span></td>
+              <td style="display:flex; gap:6px">
+                ${esAdmin && s.estado === 'Pendiente' ? `
+                  <button class="button-primary boton-chico" data-aprobar="true" data-id="${s.id}">Aprobar</button>
+                  <button class="button-secondary boton-chico" data-aprobar="false" data-id="${s.id}">Rechazar</button>` : ''}
+              </td>
+            </tr>`).join('');
+          if (!lista.length) U.info($('msgSolicitudes'), 'No hay solicitudes de ajuste');
+          else U.ocultar($('msgSolicitudes'));
+        } catch (error) { AnkhApi.mostrar($('msgSolicitudes'), error.message, true); }
+      }
+
+      $('cuerpoSolicitudes').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-aprobar]');
+        if (!boton) return;
+        try {
+          await AnkhInv.resolverSolicitud(boton.dataset.id, boton.dataset.aprobar === 'true');
+          AnkhApi.mostrar($('msgSolicitudes'), boton.dataset.aprobar === 'true' ? 'Solicitud aprobada: el ajuste fue aplicado.' : 'Solicitud rechazada.');
+        } catch (error) { AnkhApi.mostrar($('msgSolicitudes'), error.message, true); }
+        cargarSolicitudes(); cargarExistencias(); cargarMovimientos(); cargarAlertas();
+      });
+
+      async function cargarMovimientos() {
+        try {
+          const lista = await AnkhInv.listarMovimientos($('mProducto').value);
+          $('cuerpoMovimientos').innerHTML = lista.map(m => `
+            <tr>
+              <td>${U.fechaHora(m.fecha)}</td>
+              <td>${AnkhApi.esc(m.codigoProducto)} · ${AnkhApi.esc(m.producto)}</td>
+              <td>${TIPOS_MOVIMIENTO[m.tipo] || m.tipo}${m.revertido ? ' <small>(revertido)</small>' : ''}</td>
+              <td>${m.cantidad > 0 ? '+' : ''}${m.cantidad}</td>
+              <td>${m.stockAnterior} → ${m.stockNuevo}</td>
+              <td>${AnkhApi.esc(m.motivo || '')}</td>
+              <td>${AnkhApi.esc(m.numeroFactura || '')}</td>
+              <td>${AnkhApi.esc(m.usuario || '—')}</td>
+            </tr>`).join('');
+        } catch (error) { /* la tabla queda como estaba */ }
+      }
+      $('mProducto').addEventListener('change', cargarMovimientos);
+
+      async function iniciar() {
+        try {
+          const productos = await AnkhInv.listarProductos();
+          $('jProducto').innerHTML = U.opciones(productos.filter(p => !p.descontinuado), p => p.id, p => `${p.codigoProducto} · ${p.nombre}`, 'Seleccione el producto');
+          $('mProducto').innerHTML = U.opciones(productos, p => p.id, p => `${p.codigoProducto} · ${p.nombre}`, 'Todos los productos');
+        } catch (error) { AnkhApi.mostrar($('msgAjuste'), error.message, true); }
+        cargarAlertas(); cargarExistencias(); cargarSolicitudes(); cargarMovimientos();
+      }
+      if (yo) iniciar();
+    </script>
+  </body>
+</html>

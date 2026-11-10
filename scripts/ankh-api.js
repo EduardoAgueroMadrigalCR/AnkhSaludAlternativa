@@ -88,16 +88,13 @@ const AnkhApi = (() => {
     const actual = sesion();
     const nav = document.querySelector('.site-nav');
     if (!nav || !actual) return;
-    const agregar = (marca, href, texto) => {
-      if (nav.querySelector(`[${marca}]`)) return;
-      const enlace = document.createElement('a');
-      enlace.href = href;
-      enlace.textContent = texto;
-      enlace.setAttribute(marca, '');
-      nav.appendChild(enlace);
-    };
-    if (actual.rol === 'Administrador') agregar('data-usuarios', 'usuarios.html', 'Usuarios');
-    if (actual.rol === 'Administrador' || actual.rol === 'Encargado de Inventario') agregar('data-catalogo', 'productos.html', 'Catálogo');
+    const personal = ['Administrador', 'Encargado de Inventario', 'Vendedor'];
+    if (!personal.includes(actual.rol) || nav.querySelector('[data-panel]')) return;
+    const enlace = document.createElement('a');
+    enlace.href = 'admin.html';
+    enlace.textContent = 'Panel';
+    enlace.setAttribute('data-panel', '');
+    nav.appendChild(enlace);
   }
 
   function iniciarControlSesion() {

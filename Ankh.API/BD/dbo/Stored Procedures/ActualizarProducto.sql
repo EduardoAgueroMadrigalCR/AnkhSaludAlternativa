@@ -28,10 +28,13 @@ BEGIN
     INSERT INTO @Actual
     SELECT Nombre, Descripcion, IdMarca, IdCategoria, Precio, Stock FROM [dbo].[Productos] WHERE Id = @Id;
 
+    DECLARE @Delta INT = @Stock - (SELECT Stock FROM @Actual);
+
     BEGIN TRAN
+        -- El stock NO se escribe directo: si cambia, se registra como movimiento de inventario
         UPDATE [dbo].[Productos]
         SET Nombre = @Nombre, Descripcion = @Descripcion, ImagenUrl = @ImagenUrl, IdMarca = @IdMarca, IdCategoria = @IdCategoria,
-            Precio = @Precio, Stock = @Stock, FechaModificacion = GETDATE(), UsuarioModifica = @IdUsuario
+            Precio = @Precio, FechaModificacion = GETDATE(), UsuarioModifica = @IdUsuario
         WHERE Id = @Id;
 
         INSERT INTO [dbo].[ProductosHistorial] (IdProducto, Campo, ValorAnterior, ValorNuevo, IdUsuario)
@@ -51,5 +54,8 @@ BEGIN
         UNION ALL
         SELECT @Id, 'Categoria', CAST(a.IdCategoria AS VARCHAR(36)), CAST(@IdCategoria AS VARCHAR(36)), @IdUsuario
             FROM @Actual a WHERE a.IdCategoria <> @IdCategoria;
+
+        IF @Delta <> 0
+            EXEC [dbo].[RegistrarMovimientoInventario] @Id, 'AjusteEdicion', @Delta, 'Ajuste de stock desde la edicion del producto', NULL, @IdUsuario;
     COMMIT TRAN
 END

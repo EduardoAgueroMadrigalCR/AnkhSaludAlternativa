@@ -3,6 +3,7 @@ using Abstracciones.Flujo;
 using Abstracciones.Modelos;
 using Abstracciones.Reglas;
 using Abstracciones.Servicios;
+using API.Background;
 using API.Middleware;
 using DA;
 using DA.Repositorios;
@@ -118,6 +119,10 @@ builder.Services.AddScoped<IRecuperacionDA, RecuperacionDA>();
 builder.Services.AddScoped<IMarcaDA, MarcaDA>();
 builder.Services.AddScoped<ICategoriaDA, CategoriaDA>();
 builder.Services.AddScoped<IProductoDA, ProductoDA>();
+builder.Services.AddScoped<IProveedorDA, ProveedorDA>();
+builder.Services.AddScoped<IIngresoDA, IngresoDA>();
+builder.Services.AddScoped<IInventarioDA, InventarioDA>();
+builder.Services.AddScoped<IVentaDA, VentaDA>();
 
 builder.Services.AddScoped<IContrasenaBC, ContrasenaReglas>();
 builder.Services.AddScoped<IAutenticacionBC, AutenticacionReglas>();
@@ -129,9 +134,16 @@ builder.Services.AddScoped<IRecuperacionFlujo, RecuperacionFlujo>();
 builder.Services.AddScoped<IMarcaFlujo, MarcaFlujo>();
 builder.Services.AddScoped<ICategoriaFlujo, CategoriaFlujo>();
 builder.Services.AddScoped<IProductoFlujo, ProductoFlujo>();
+builder.Services.AddScoped<IProveedorFlujo, ProveedorFlujo>();
+builder.Services.AddScoped<IIngresoFlujo, IngresoFlujo>();
+builder.Services.AddScoped<IInventarioFlujo, InventarioFlujo>();
+builder.Services.AddScoped<IVentaFlujo, VentaFlujo>();
 
 builder.Services.AddScoped<ICorreoServicio, CorreoServicio>();
 builder.Services.AddTransient<ManejadorExcepcionesMiddleware>();
+
+// RF-18 y RF-20: revisión periódica del inventario (stock mínimo y conteos programados)
+builder.Services.AddHostedService<VerificacionInventarioService>();
 
 // ---------- CORS para la interfaz web ----------
 var origenes = builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? Array.Empty<string>();

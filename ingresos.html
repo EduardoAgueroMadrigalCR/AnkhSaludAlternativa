@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Ingreso de mercadería</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Ingreso de mercadería</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="perfil.html">Perfil</a>
+        </nav>
+      </header>
+
+      <section class="section-card card hidden" id="seccionRegistro">
+        <h2>Registrar ingreso de mercadería</h2>
+        <div class="form-grid">
+          <select id="iProveedor"></select>
+          <select id="iProducto"></select>
+          <div class="row-2">
+            <input type="number" id="iCantidad" min="1" step="1" placeholder="Cantidad" />
+            <input type="number" id="iPrecio" min="0" step="0.01" placeholder="Precio de compra (por unidad)" />
+          </div>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnRegistrar">Registrar ingreso</button>
+          </div>
+          <p id="msgRegistro" class="status hidden"></p>
+        </div>
+      </section>
+
+
+      <section class="section-card card hidden" id="seccionComprobante">
+        <h2>Comprobante de entrada</h2>
+        <div id="comprobante" class="comprobante"></div>
+        <div class="profile-actions" style="margin-top:12px">
+          <button class="button-secondary" id="btnImprimir">Imprimir</button>
+          <button class="button-secondary" id="btnCerrarComp">Cerrar</button>
+        </div>
+      </section>
+
+
+      <section class="section-card card">
+        <h2>Historial de entradas</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <select id="fProducto"></select>
+            <select id="fProveedor"></select>
+          </div>
+          <div class="row-2">
+            <input type="date" id="fDesde" />
+            <input type="date" id="fHasta" />
+          </div>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnFiltrar">Filtrar</button>
+            <button class="button-secondary" id="btnLimpiar">Limpiar filtros</button>
+          </div>
+          <p id="msgLista" class="status hidden"></p>
+        </div>
+        <div class="tabla-scroll" style="margin-top:14px">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Comprobante</th><th>Fecha</th><th>Proveedor</th><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Total</th><th>Estado</th><th></th></tr></thead>
+            <tbody id="cuerpo"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      const yo = U.exigirRol(['Administrador', 'Encargado de Inventario']);
+      const esAdmin = !!yo && yo.rol === 'Administrador';
+      const $ = (id) => document.getElementById(id);
+
+      let proveedores = [];
+      let productos = [];
+
+      async function verComprobante(id) {
+        try {
+          const c = await AnkhInv.obtenerIngreso(id);
+          $('comprobante').innerHTML = `
+            <dl>
+              <dt>Número</dt><dd><strong>${AnkhApi.esc(c.numero)}</strong></dd>
+              <dt>Fecha</dt><dd>${U.fechaHora(c.fecha)}</dd>
+              <dt>Responsable</dt><dd>${AnkhApi.esc(c.responsable || '—')}</dd>
+              <dt>Proveedor</dt><dd>${AnkhApi.esc(c.proveedor)}</dd>
+              <dt>Producto</dt><dd>${AnkhApi.esc(c.codigoProducto)} · ${AnkhApi.esc(c.producto)}</dd>
+              <dt>Cantidad</dt><dd>${c.cantidad}</dd>
+              <dt>Precio de compra</dt><dd>${U.moneda(c.precioCompra)}</dd>
+              <dt>Total</dt><dd>${U.moneda(c.total)}</dd>
+              <dt>Estado</dt><dd>${c.estado === 'Registrada' ? 'Registrada' : 'ANULADO'}</dd>
+              ${c.estado === 'Anulada' ? `<dt>Anulación</dt><dd>${U.fechaHora(c.fechaAnulacion)} · ${AnkhApi.esc(c.motivoAnulacion || '')}</dd>` : ''}
+            </dl>`;
+          $('seccionComprobante').classList.remove('hidden');
+          $('seccionComprobante').scrollIntoView({ behavior: 'smooth' });
+        } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+      }
+      $('btnImprimir').addEventListener('click', () => window.print());
+      $('btnCerrarComp').addEventListener('click', () => $('seccionComprobante').classList.add('hidden'));
+
+      function textoProducto(p) {
+        return `${p.codigoProducto} · ${p.nombre} (stock ${p.stock})`;
+      }
+
+      async function enviarIngreso(confirmarRelacion) {
+        return AnkhInv.registrarIngreso({
+          idProveedor: $('iProveedor').value || '00000000-0000-0000-0000-000000000000',
+          idProducto: $('iProducto').value || '00000000-0000-0000-0000-000000000000',
+          cantidad: Number($('iCantidad').value) || 0,
+          precioCompra: Number($('iPrecio').value) || 0,
+          confirmarRelacion
+        });
+      }
+
+      $('btnRegistrar').addEventListener('click', async () => {
+        try {
+          let r = await enviarIngreso(false);
+
+          if (r.requiereConfirmacion) {
+            if (!confirm(r.mensaje)) { U.info($('msgRegistro'), 'Ingreso cancelado: no se confirmó la relación producto-proveedor.'); return; }
+            r = await enviarIngreso(true);
+          }
+          AnkhApi.mostrar($('msgRegistro'), `Ingreso ${r.numero} registrado. El stock del producto ahora es ${r.stockNuevo}.`);
+          $('iCantidad').value = ''; $('iPrecio').value = '';
+          await cargarProductos();
+          await listar();
+          verComprobante(r.idIngreso);
+        } catch (error) { AnkhApi.mostrar($('msgRegistro'), error.message, true); }
+      });
+
+      async function listar() {
+        try {
+          const lista = await AnkhInv.listarIngresos({
+            idProducto: $('fProducto').value, idProveedor: $('fProveedor').value,
+            desde: $('fDesde').value, hasta: $('fHasta').value
+          });
+          $('cuerpo').innerHTML = lista.map(i => `
+            <tr>
+              <td>${AnkhApi.esc(i.numero)}</td>
+              <td>${U.fechaHora(i.fecha)}</td>
+              <td>${AnkhApi.esc(i.proveedor)}</td>
+              <td>${AnkhApi.esc(i.codigoProducto)} · ${AnkhApi.esc(i.producto)}</td>
+              <td>${i.cantidad}</td>
+              <td>${U.moneda(i.precioCompra)}</td>
+              <td>${U.moneda(i.total)}</td>
+              <td><span class="etiqueta ${i.estado === 'Registrada' ? 'etiqueta-ok' : 'etiqueta-alerta'}">${i.estado}</span></td>
+              <td style="display:flex; gap:6px; flex-wrap:wrap">
+                <button class="button-secondary boton-chico" data-accion="ver" data-id="${i.id}">Comprobante</button>
+                ${esAdmin && i.estado === 'Registrada' ? `<button class="button-secondary boton-chico boton-peligro" data-accion="anular" data-id="${i.id}">Anular</button>` : ''}
+              </td>
+            </tr>`).join('');
+          if (lista.length) U.ocultar($('msgLista'));
+          else U.info($('msgLista'), 'No hay ingresos registrados con esos criterios');
+        } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+      }
+
+      $('btnFiltrar').addEventListener('click', listar);
+      $('btnLimpiar').addEventListener('click', () => {
+        $('fProducto').value = ''; $('fProveedor').value = ''; $('fDesde').value = ''; $('fHasta').value = '';
+        listar();
+      });
+
+      $('cuerpo').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-accion]');
+        if (!boton) return;
+        const { accion, id } = boton.dataset;
+        if (accion === 'ver') return verComprobante(id);
+
+        if (accion === 'anular') {
+  
+          const motivo = prompt('Motivo de la anulación del comprobante:');
+          if (motivo === null) return;
+          try {
+            await AnkhInv.anularIngreso(id, motivo);
+            AnkhApi.mostrar($('msgLista'), 'Comprobante anulado. El stock fue revertido.');
+            await cargarProductos();
+            await listar();
+          } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+        }
+      });
+
+      async function cargarProductos() {
+        productos = await AnkhInv.listarProductos();
+        const activos = productos.filter(p => !p.descontinuado);
+        $('iProducto').innerHTML = U.opciones(activos, p => p.id, textoProducto, 'Seleccione el producto');
+        const actual = $('fProducto').value;
+        $('fProducto').innerHTML = U.opciones(productos, p => p.id, p => `${p.codigoProducto} · ${p.nombre}`, 'Todos los productos');
+        $('fProducto').value = actual;
+      }
+
+      async function iniciar() {
+        try {
+          proveedores = await AnkhInv.buscarProveedores({});
+          await cargarProductos();
+        } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+        $('iProveedor').innerHTML = U.opciones(proveedores, p => p.id, p => p.razonSocial, 'Seleccione el proveedor');
+        $('fProveedor').innerHTML = U.opciones(proveedores, p => p.id, p => p.razonSocial, 'Todos los proveedores');
+        if (esAdmin) $('seccionRegistro').classList.remove('hidden');
+        listar();
+      }
+      if (yo) iniciar();
+    </script>
+  </body>
+</html>

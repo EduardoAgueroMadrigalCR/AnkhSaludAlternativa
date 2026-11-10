@@ -536,4 +536,3 @@ VALUES (NEWID(), 'Marina Madrigal Diaz', 'marina0759@hotmail.com',
 GO
 SET NOEXEC OFF;
 GO
-PRINT 'AnkhDB lista.';

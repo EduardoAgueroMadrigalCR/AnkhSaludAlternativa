@@ -8,6 +8,7 @@ CREATE TABLE [dbo].[Productos] (
     [ImagenUrl]          VARCHAR(300)     NULL,
     [Precio]             DECIMAL(10,2)    NOT NULL,
     [Stock]              INT              NOT NULL CONSTRAINT [DF_Productos_Stock] DEFAULT (0),
+    [StockMinimo]        INT              NOT NULL CONSTRAINT [DF_Productos_StockMinimo] DEFAULT (5),
     [Descontinuado]      BIT              NOT NULL CONSTRAINT [DF_Productos_Descontinuado] DEFAULT (0),
     [FechaDescontinuado] DATETIME         NULL,
     [FechaCreacion]      DATETIME         NOT NULL CONSTRAINT [DF_Productos_FechaCreacion] DEFAULT (GETDATE()),

@@ -30,5 +30,10 @@ BEGIN
     INSERT INTO [dbo].[Productos] (Id, CodigoProducto, Nombre, Descripcion, ImagenUrl, IdMarca, IdCategoria, Precio, Stock, UsuarioCrea)
     VALUES (@Id, @CodigoProducto, @Nombre, @Descripcion, @ImagenUrl, @IdMarca, @IdCategoria, @Precio, @Stock, @IdUsuario);
 
+    -- El stock inicial tambien queda registrado en el libro de movimientos
+    IF @Stock > 0
+        INSERT INTO [dbo].[MovimientosInventario] (IdProducto, Tipo, Cantidad, StockAnterior, StockNuevo, Motivo, IdReferencia, IdUsuario)
+        VALUES (@Id, 'StockInicial', @Stock, 0, @Stock, 'Stock inicial al crear el producto', @Id, @IdUsuario);
+
     SELECT @Id AS Id;
 END

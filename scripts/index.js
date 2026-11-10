@@ -142,7 +142,7 @@ function resetReceiptView() {
   }
 }
 
-function createOrder(address) {
+function createOrder(address, numero) {
   const orderItems = state.cart.map(cartItem => ({
     id: cartItem.id,
     name: cartItem.name,
@@ -153,7 +153,7 @@ function createOrder(address) {
 
   const total = orderItems.reduce((sum, item) => sum + item.subtotal, 0);
   const order = {
-    id: `PED-${Date.now()}`,
+    id: numero || `PED-${Date.now()}`,
     date: new Date().toISOString(),
     address,
     total,
@@ -459,7 +459,7 @@ function hideCart() {
   if (cartDrawer) cartDrawer.classList.remove('open');
 }
 
-function handleCheckout(event) {
+async function handleCheckout(event) {
   event.preventDefault();
   const addressInput = document.getElementById('checkoutAddress');
   const address = addressInput ? addressInput.value.trim() : '';
@@ -473,7 +473,31 @@ function handleCheckout(event) {
     return;
   }
 
-  const order = createOrder(address);
+  const botonPago = checkoutForm ? checkoutForm.querySelector('button[type="submit"]') : null;
+  if (botonPago) botonPago.disabled = true;
+
+  let order;
+  try {
+    // RF-17: la venta se confirma en el servidor y descuenta el inventario en ese mismo momento
+    // RF-19: se emite la factura y sus movimientos de inventario quedan ligados a su número
+    const venta = await AnkhApi.post('/Venta/Confirmar', {
+      items: state.cart.map(item => ({ idProducto: item.id, cantidad: item.quantity })),
+      emitirFactura: true
+    }, !!AnkhApi.sesion());
+    order = createOrder(address, venta.numeroFactura || venta.numero);
+  } catch (error) {
+    // Por ejemplo: "Stock insuficiente. "Colágeno": disponible 2, solicitado 3"
+    if (checkoutMessage) {
+      checkoutMessage.textContent = error.message;
+      checkoutMessage.style.color = '#d32f2f';
+      checkoutMessage.classList.remove('hidden');
+    }
+    if (botonPago) botonPago.disabled = false;
+    cargarCatalogo();
+    return;
+  }
+  if (botonPago) botonPago.disabled = false;
+
   if (checkoutReceipt) {
     checkoutReceipt.innerHTML = renderReceipt(order);
     checkoutReceipt.classList.remove('hidden');
@@ -491,7 +515,7 @@ function handleCheckout(event) {
   saveCart();
   updateCartBadge();
   renderCart();
-  renderHomeProducts();
+  cargarCatalogo();   // vuelve a leer los productos: el stock ya cambió
 }
 
 function initHome() {

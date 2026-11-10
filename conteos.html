@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Conteos físicos</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Conteos físicos</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="perfil.html">Perfil</a>
+        </nav>
+      </header>
+
+      <section class="section-card card">
+        <h2>Conteos programados</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <input type="text" id="cNombre" maxlength="100" placeholder="Nombre del conteo (ej. Conteo mensual de suplementos)" />
+            <input type="date" id="cFecha" />
+          </div>
+          <select id="cCategoria"></select>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnProgramar">Programar conteo</button>
+            <button class="button-secondary" id="btnActualizar">Actualizar estados</button>
+          </div>
+          <p id="msgProgramar" class="status hidden"></p>
+        </div>
+        <div class="tabla-scroll" style="margin-top:14px">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Conteo</th><th>Fecha</th><th>Productos</th><th>Estado</th><th></th></tr></thead>
+            <tbody id="cuerpoConteos"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-card card">
+        <h2 id="tituloConteo">Registrar conteo físico</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <select id="mCategoria"></select>
+            <button class="button-secondary" id="btnConteoManual">Cargar productos (conteo manual)</button>
+          </div>
+          <p id="msgConteo" class="status hidden"></p>
+        </div>
+        <div id="zonaConteo" class="hidden" style="margin-top:14px">
+          <p class="status">Cuente las unidades físicas de cada producto y escríbalas. Los productos que deje en blanco no se cuentan.</p>
+          <div class="tabla-scroll">
+            <table class="tabla-usuarios">
+              <thead><tr><th>Código</th><th>Producto</th><th>Marca</th><th>Cantidad contada</th></tr></thead>
+              <tbody id="cuerpoProductos"></tbody>
+            </table>
+          </div>
+          <div class="profile-actions" style="margin-top:12px">
+            <button class="button-primary" id="btnFinalizar">Finalizar conteo</button>
+            <button class="button-secondary" id="btnDescartar">Descartar</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      const yo = U.exigirRol(['Administrador', 'Encargado de Inventario']);
+      const $ = (id) => document.getElementById(id);
+      let conteoActual = null;  
+
+      async function cargarConteos() {
+        try {
+          const lista = await AnkhInv.listarConteos('');
+          $('cuerpoConteos').innerHTML = lista.map(c => `
+            <tr>
+              <td>${AnkhApi.esc(c.nombre)}</td>
+              <td>${U.fecha(c.fechaProgramada)}</td>
+              <td>${AnkhApi.esc(c.categoria)}</td>
+              <td><span class="etiqueta ${c.estado === 'Habilitado' ? 'etiqueta-ok' : (c.estado === 'Completado' ? '' : 'etiqueta-gris')}">${c.estado}</span></td>
+              <td>${c.estado === 'Habilitado' ? `<button class="button-primary boton-chico" data-id="${c.id}" data-nombre="${AnkhApi.esc(c.nombre)}">Iniciar conteo</button>` : ''}</td>
+            </tr>`).join('');
+          if (!lista.length) U.info($('msgProgramar'), 'No hay conteos programados');
+        } catch (error) { AnkhApi.mostrar($('msgProgramar'), error.message, true); }
+      }
+
+      $('btnProgramar').addEventListener('click', async () => {
+        if (!$('cFecha').value) { AnkhApi.mostrar($('msgProgramar'), 'Seleccione la fecha del conteo', true); return; }
+        try {
+          await AnkhInv.programarConteo({
+            nombre: $('cNombre').value, fechaProgramada: $('cFecha').value, idCategoria: $('cCategoria').value || null
+          });
+          AnkhApi.mostrar($('msgProgramar'), 'Conteo programado. Cuando llegue la fecha se habilitará el formulario y se avisará al encargado.');
+          $('cNombre').value = ''; $('cFecha').value = '';
+          cargarConteos();
+        } catch (error) { AnkhApi.mostrar($('msgProgramar'), error.message, true); }
+      });
+
+      $('btnActualizar').addEventListener('click', async () => {
+        try {
+          const r = await AnkhInv.verificarInventario();
+          AnkhApi.mostrar($('msgProgramar'), r.conteosHabilitados
+            ? `Se habilitaron ${r.conteosHabilitados} conteo(s). Ya puede registrar el conteo físico.`
+            : 'No hay conteos nuevos por habilitar.');
+          cargarConteos();
+        } catch (error) { AnkhApi.mostrar($('msgProgramar'), error.message, true); }
+      });
+
+      function mostrarProductos(productos, titulo) {
+        $('tituloConteo').textContent = titulo;
+        $('cuerpoProductos').innerHTML = productos.map(p => `
+          <tr>
+            <td>${AnkhApi.esc(p.codigoProducto)}</td>
+            <td>${AnkhApi.esc(p.nombre)}</td>
+            <td>${AnkhApi.esc(p.marca)}</td>
+            <td><input type="number" class="input-num" min="0" step="1" data-producto="${p.id}" /></td>
+          </tr>`).join('');
+        $('zonaConteo').classList.toggle('hidden', !productos.length);
+        if (!productos.length) U.info($('msgConteo'), 'No hay productos para contar');
+        else U.ocultar($('msgConteo'));
+      }
+
+      $('cuerpoConteos').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-id]');
+        if (!boton) return;
+        try {
+
+          const productos = await AnkhInv.productosConteo(boton.dataset.id, '');
+          conteoActual = boton.dataset.id;
+          mostrarProductos(productos, `Conteo: ${boton.dataset.nombre}`);
+          $('tituloConteo').scrollIntoView({ behavior: 'smooth' });
+        } catch (error) { AnkhApi.mostrar($('msgProgramar'), error.message, true); }
+      });
+
+      $('btnConteoManual').addEventListener('click', async () => {
+        try {
+          const productos = await AnkhInv.productosConteo('', $('mCategoria').value);
+          conteoActual = null;
+          mostrarProductos(productos, 'Conteo manual');
+        } catch (error) { AnkhApi.mostrar($('msgConteo'), error.message, true); }
+      });
+
+      $('btnDescartar').addEventListener('click', () => {
+        conteoActual = null;
+        $('zonaConteo').classList.add('hidden');
+        $('tituloConteo').textContent = 'Registrar conteo físico';
+      });
+
+      $('btnFinalizar').addEventListener('click', async () => {
+        const items = [...document.querySelectorAll('#cuerpoProductos input')]
+          .filter(i => i.value !== '')
+          .map(i => ({ idProducto: i.dataset.producto, cantidad: Number(i.value) }));
+        if (!items.length) { AnkhApi.mostrar($('msgConteo'), 'Ingrese la cantidad contada de al menos un producto', true); return; }
+        try {
+          const r = await AnkhInv.registrarConteo({ idConteoProgramado: conteoActual, items });
+          if (r.discrepancias === 0) {
+
+            AnkhApi.mostrar($('msgConteo'), `Conteo conforme: las ${r.totalProductos} cantidades coinciden con el stock registrado. No se generaron ajustes.`);
+          } else {
+
+            AnkhApi.mostrar($('msgConteo'),
+              `Conteo registrado: ${r.conformes} conformes y ${r.discrepancias} con diferencia. Se generaron los ajustes de inventario y se notificó la diferencia al administrador.`);
+          }
+          conteoActual = null;
+          $('zonaConteo').classList.add('hidden');
+          $('tituloConteo').textContent = 'Registrar conteo físico';
+          cargarConteos();
+        } catch (error) { AnkhApi.mostrar($('msgConteo'), error.message, true); }
+      });
+
+      async function iniciar() {
+        try {
+          const categorias = await AnkhInv.listarCategorias();
+          $('cCategoria').innerHTML = U.opciones(categorias, c => c.id, c => c.nombre, 'Todo el inventario');
+          $('mCategoria').innerHTML = U.opciones(categorias, c => c.id, c => c.nombre, 'Todo el inventario');
+        } catch (error) { /* los selectores quedan vacíos */ }
+        cargarConteos();
+      }
+      if (yo) iniciar();
+    </script>
+  </body>
+</html>
