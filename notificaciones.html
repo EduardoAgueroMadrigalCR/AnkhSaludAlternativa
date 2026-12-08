@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Notificaciones</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Notificaciones</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="admin.html">Panel</a>
+        </nav>
+      </header>
+
+      <section class="section-card card">
+        <h2>Notificaciones de inventario</h2>
+        <p class="status">Cuando un producto llega a 0 unidades el sistema envía un correo y deja la notificación aquí. Al abrirla queda registrada como leída.</p>
+        <div class="form-grid">
+          <select id="fEstado">
+            <option value="">Todas</option>
+            <option value="NoLeida" selected>No leídas</option>
+            <option value="Leida">Leídas (historial)</option>
+          </select>
+          <p id="msg" class="status hidden"></p>
+        </div>
+        <div id="lista" style="margin-top:14px"></div>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      const yo = U.exigirRol(['Administrador', 'Encargado de Inventario']);
+      const $ = (id) => document.getElementById(id);
+
+      async function listar() {
+        try {
+          const lista = await AnkhInv.listarNotificaciones($('fEstado').value);
+          $('lista').innerHTML = lista.map(n => `
+            <article class="notificacion ${n.leida ? '' : 'notificacion-nueva'}" data-id="${n.id}">
+              <header>
+                <strong>${AnkhApi.esc(n.asunto)}</strong>
+                <span class="etiqueta ${n.leida ? 'etiqueta-ok' : 'etiqueta-alerta'}">${n.leida ? 'Leída' : 'No leída'}</span>
+              </header>
+              <small>${U.fechaHora(n.fechaCreacion)} · ${n.cantidadProductos} producto(s) ·
+                correo ${n.correoEnviado === true ? 'enviado' : n.correoEnviado === false ? 'no se pudo enviar' : 'pendiente'}</small>
+              <p class="notificacion-cuerpo hidden"></p>
+              <div class="profile-actions" style="margin-top:8px">
+                <button class="button-secondary boton-chico" data-abrir="${n.id}" type="button">${n.leida ? 'Ver' : 'Abrir y marcar como leída'}</button>
+              </div>
+              ${n.leida ? `<small>Leída el ${U.fechaHora(n.fechaLectura)} por ${AnkhApi.esc(n.usuarioLee || '—')}</small>` : ''}
+            </article>`).join('');
+          // el texto se asigna con textContent para no interpretar HTML
+          lista.forEach(n => {
+            const nodo = document.querySelector(`[data-id="${n.id}"] .notificacion-cuerpo`);
+            if (nodo) nodo.textContent = n.mensaje;
+          });
+          if (lista.length) U.ocultar($('msg')); else U.info($('msg'), 'No hay notificaciones');
+        } catch (error) { AnkhApi.mostrar($('msg'), error.message, true); }
+      }
+
+      $('fEstado').addEventListener('change', listar);
+      $('lista').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-abrir]');
+        if (!boton) return;
+        const tarjeta = boton.closest('article');
+        try {
+          await AnkhInv.leerNotificacion(boton.dataset.abrir);
+          tarjeta.querySelector('.notificacion-cuerpo').classList.remove('hidden');
+          boton.remove();
+          tarjeta.classList.remove('notificacion-nueva');
+          tarjeta.querySelector('.etiqueta').className = 'etiqueta etiqueta-ok';
+          tarjeta.querySelector('.etiqueta').textContent = 'Leída';
+        } catch (error) { AnkhApi.mostrar($('msg'), error.message, true); }
+      });
+
+      if (yo) listar();
+    </script>
+  </body>
+</html>

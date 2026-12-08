@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Panel</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Panel</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="perfil.html">Perfil</a>
+        </nav>
+      </header>
+      <section class="section-card card">
+        <h2>Panel de administración</h2>
+        <p id="saludo" class="status"></p>
+        <div class="panel-grid" id="modulos"></div>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const MODULOS = [
+        { href: 'usuarios.html',    titulo: 'Usuarios y roles',      texto: 'Crear cuentas, asignar roles y desactivar personal.', roles: ['Administrador'] },
+        { href: 'productos.html',   titulo: 'Catálogo',              texto: 'Productos, marcas, categorías e importación desde Excel.', roles: ['Administrador', 'Encargado de Inventario'] },
+        { href: 'proveedores.html', titulo: 'Proveedores',           texto: 'Fichas de proveedores, filtro por marca e historial de órdenes.', roles: ['Administrador', 'Encargado de Inventario'] },
+        { href: 'ingresos.html',    titulo: 'Ingreso de mercadería', texto: 'Entradas de mercadería, comprobantes e historial de ingresos.', roles: ['Administrador', 'Encargado de Inventario'] },
+        { href: 'inventario.html',  titulo: 'Inventario y alertas',  texto: 'Existencias, stock mínimo, ajustes manuales y alertas.', roles: ['Administrador', 'Encargado de Inventario'] },
+        { href: 'conteos.html',     titulo: 'Conteos físicos',       texto: 'Programar y registrar conteos para corregir diferencias.', roles: ['Administrador', 'Encargado de Inventario'] },
+        { href: 'ventas.html',      titulo: 'Ventas y facturas',     texto: 'Venta de mostrador con descuento, emitir, reimprimir y anular facturas.', roles: ['Administrador', 'Vendedor'] },
+        { href: 'dashboard.html',   titulo: 'Dashboard de ventas',   texto: 'Gráficos de ventas, productos más vendidos y comparativo mensual.', roles: ['Administrador'] },
+        { href: 'reporte-movimientos.html', titulo: 'Reporte de movimientos', texto: 'Entradas, salidas y ajustes por fechas, con exportación a Excel.', roles: ['Administrador'] },
+        { href: 'notificaciones.html', titulo: 'Notificaciones',    texto: 'Alertas de productos sin stock y su historial de lectura.', roles: ['Administrador', 'Encargado de Inventario'] }
+      ];
+
+      const sesion = AnkhApi.requiereSesion();
+      if (sesion) {
+        const visibles = MODULOS.filter(m => m.roles.includes(sesion.rol));
+        document.getElementById('saludo').textContent = `Hola, ${sesion.nombre}. Rol: ${sesion.rol}.`;
+        document.getElementById('modulos').innerHTML = visibles.length
+          ? visibles.map(m => `<a class="panel-card" href="${m.href}"><strong>${m.titulo}</strong><span>${m.texto}</span></a>`).join('')
+          : '<p class="status">Su rol no tiene módulos de administración.</p>';
+      }
+    </script>
+  </body>
+</html>

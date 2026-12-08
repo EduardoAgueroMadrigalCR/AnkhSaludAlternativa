@@ -1,0 +1,6 @@
+# Compilados de .NET y Visual Studio (no se suben al repositorio)
+bin/
+obj/
+.vs/
+*.user
+*.suo

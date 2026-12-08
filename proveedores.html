@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Proveedores</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Proveedores</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="perfil.html">Perfil</a>
+        </nav>
+      </header>
+      <!-- RF-22: buscar y filtrar -->
+      <section class="section-card card">
+        <h2>Proveedores</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <input type="text" id="fTexto" placeholder="Razón social o identificación" maxlength="150" />
+            <input type="text" id="fUbicacion" placeholder="Ubicación (ej. Heredia)" maxlength="100" />
+          </div>
+          <select id="fMarca"></select>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnBuscar">Buscar</button>
+            <button class="button-secondary" id="btnLimpiar">Limpiar filtros</button>
+          </div>
+          <p id="msgLista" class="status hidden"></p>
+        </div>
+        <div class="tabla-scroll" style="margin-top:14px">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Proveedor</th><th>Identificación</th><th>Contacto</th><th>Ubicación</th><th>Marcas</th><th>Compras</th><th></th></tr></thead>
+            <tbody id="cuerpo"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- RF-21: alta y edición (solo Administrador) -->
+      <section class="section-card card hidden" id="seccionForm">
+        <h2 id="tituloForm">Nuevo proveedor</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <input type="text" id="pRazon" placeholder="Razón social" maxlength="150" />
+            <input type="text" id="pIdent" placeholder="Identificación tributaria" maxlength="30" />
+          </div>
+          <div class="row-2">
+            <input type="text" id="pContacto" placeholder="Nombre de contacto (opcional)" maxlength="100" />
+            <input type="text" id="pTelefono" placeholder="Teléfono" maxlength="30" />
+          </div>
+          <div class="row-2">
+            <input type="email" id="pCorreo" placeholder="Correo electrónico" maxlength="150" />
+            <input type="text" id="pUbicacion" placeholder="Ubicación (provincia, cantón…)" maxlength="100" />
+          </div>
+          <input type="text" id="pDireccion" placeholder="Dirección (opcional)" maxlength="250" />
+          <div>
+            <strong>Marcas que suministra</strong>
+            <div id="pMarcas" class="checks-grid"></div>
+          </div>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnGuardar">Guardar proveedor</button>
+            <button class="button-secondary hidden" id="btnCancelar">Cancelar edición</button>
+          </div>
+          <p id="msgForm" class="status hidden"></p>
+        </div>
+      </section>
+
+      <!-- RF-23: historial de órdenes -->
+      <section class="section-card card hidden" id="seccionHistorial">
+        <h2 id="tituloHistorial">Historial de órdenes</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <input type="date" id="hDesde" />
+            <input type="date" id="hHasta" />
+          </div>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnFiltrarHist">Filtrar</button>
+            <button class="button-secondary" id="btnQuitarHist">Quitar filtro</button>
+            <button class="button-secondary" id="btnCerrarHist">Cerrar</button>
+          </div>
+          <p id="msgHist" class="status hidden"></p>
+        </div>
+        <div class="tabla-scroll" style="margin-top:14px">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Orden</th><th>Fecha</th><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Monto</th><th>Estado</th></tr></thead>
+            <tbody id="cuerpoHist"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      const yo = U.exigirRol(['Administrador', 'Encargado de Inventario']);
+      const esAdmin = !!yo && yo.rol === 'Administrador';
+
+      const $ = (id) => document.getElementById(id);
+      let marcas = [];
+      let editandoId = null;
+      let historialId = null;
+
+      // ---------- RF-22: búsqueda y filtros ----------
+      function filtrosActuales() {
+        return { texto: $('fTexto').value.trim(), idMarca: $('fMarca').value, ubicacion: $('fUbicacion').value.trim() };
+      }
+
+      async function buscar() {
+        const f = filtrosActuales();
+        try {
+          const lista = await AnkhInv.buscarProveedores(f);
+          $('cuerpo').innerHTML = lista.map(p => `
+            <tr>
+              <td><strong>${AnkhApi.esc(p.razonSocial)}</strong></td>
+              <td>${AnkhApi.esc(p.identificacionTributaria)}</td>
+              <td>${AnkhApi.esc(p.contactoNombre || '')}<br><small>${AnkhApi.esc(p.telefono)} · ${AnkhApi.esc(p.correo)}</small></td>
+              <td>${AnkhApi.esc(p.ubicacion || '—')}</td>
+              <td>${AnkhApi.esc(p.marcas || '—')}</td>
+              <td>${p.compras}</td>
+              <td style="display:flex; gap:6px; flex-wrap:wrap">
+                ${esAdmin ? `<button class="button-secondary boton-chico" data-accion="editar" data-id="${p.id}">Editar</button>` : ''}
+                <button class="button-secondary boton-chico" data-accion="historial" data-id="${p.id}" data-nombre="${AnkhApi.esc(p.razonSocial)}">Historial</button>
+              </td>
+            </tr>`).join('');
+
+          if (lista.length) { U.ocultar($('msgLista')); return; }
+          // RF-22 escenario 2 y 3
+          if (f.idMarca && !f.texto && !f.ubicacion) U.info($('msgLista'), 'No hay proveedores registrados para esta marca');
+          else if (f.idMarca || f.texto || f.ubicacion) U.info($('msgLista'), 'No se encontraron proveedores que cumplan los criterios indicados');
+          else U.info($('msgLista'), 'Todavía no hay proveedores registrados');
+        } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+      }
+
+      $('btnBuscar').addEventListener('click', buscar);
+      $('fTexto').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
+      $('btnLimpiar').addEventListener('click', () => {
+        $('fTexto').value = ''; $('fUbicacion').value = ''; $('fMarca').value = '';
+        buscar();
+      });
+
+      // ---------- RF-21: alta y edición ----------
+      function marcasSeleccionadas() {
+        return [...document.querySelectorAll('#pMarcas input:checked')].map(c => c.value);
+      }
+
+      function limpiarForm() {
+        editandoId = null;
+        $('tituloForm').textContent = 'Nuevo proveedor';
+        $('btnCancelar').classList.add('hidden');
+        ['pRazon', 'pIdent', 'pContacto', 'pTelefono', 'pCorreo', 'pUbicacion', 'pDireccion'].forEach(id => $(id).value = '');
+        $('pIdent').disabled = false;
+        document.querySelectorAll('#pMarcas input').forEach(c => c.checked = false);
+      }
+
+      $('btnCancelar').addEventListener('click', limpiarForm);
+
+      $('btnGuardar').addEventListener('click', async () => {
+        const datos = {
+          razonSocial: $('pRazon').value.trim(),
+          identificacionTributaria: $('pIdent').value.trim(),
+          contactoNombre: $('pContacto').value.trim() || null,
+          telefono: $('pTelefono').value.trim(),
+          correo: $('pCorreo').value.trim(),
+          direccion: $('pDireccion').value.trim() || null,
+          ubicacion: $('pUbicacion').value.trim() || null,
+          marcas: marcasSeleccionadas()
+        };
+        try {
+          if (editandoId) {
+            await AnkhInv.actualizarProveedor(editandoId, datos);
+            AnkhApi.mostrar($('msgForm'), 'Ficha actualizada. El historial de compras se mantiene.');
+          } else {
+            await AnkhInv.crearProveedor(datos);
+            AnkhApi.mostrar($('msgForm'), 'Proveedor registrado. Ya está disponible para asociarlo a productos y compras.');
+          }
+          limpiarForm();
+          buscar();
+        } catch (error) { AnkhApi.mostrar($('msgForm'), error.message, true); }
+      });
+
+      // ---------- RF-23: historial de órdenes ----------
+      async function cargarHistorial() {
+        const desde = $('hDesde').value, hasta = $('hHasta').value;
+        try {
+          const ordenes = await AnkhInv.historialProveedor(historialId, { desde, hasta });
+          $('cuerpoHist').innerHTML = ordenes.map(o => `
+            <tr>
+              <td>${AnkhApi.esc(o.numero)}</td>
+              <td>${U.fechaHora(o.fecha)}</td>
+              <td>${AnkhApi.esc(o.codigoProducto)} · ${AnkhApi.esc(o.producto)}</td>
+              <td>${o.cantidad}</td>
+              <td>${U.moneda(o.precioCompra)}</td>
+              <td>${U.moneda(o.monto)}</td>
+              <td><span class="etiqueta ${o.estado === 'Cumplida' ? 'etiqueta-ok' : 'etiqueta-alerta'}">${o.estado}</span></td>
+            </tr>`).join('');
+
+          if (ordenes.length) U.ocultar($('msgHist'));
+          else if (desde || hasta) U.info($('msgHist'), 'No hay órdenes comprendidas en ese rango de fechas');
+          else U.info($('msgHist'), 'Este proveedor aún no tiene órdenes registradas');   // RF-23 escenario 2
+        } catch (error) { AnkhApi.mostrar($('msgHist'), error.message, true); }
+      }
+
+      $('btnFiltrarHist').addEventListener('click', cargarHistorial);
+      $('btnQuitarHist').addEventListener('click', () => { $('hDesde').value = ''; $('hHasta').value = ''; cargarHistorial(); });
+      $('btnCerrarHist').addEventListener('click', () => $('seccionHistorial').classList.add('hidden'));
+
+      // ---------- acciones de la tabla ----------
+      $('cuerpo').addEventListener('click', async (e) => {
+        const boton = e.target.closest('button[data-accion]');
+        if (!boton) return;
+        const { accion, id } = boton.dataset;
+
+        if (accion === 'historial') {
+          historialId = id;
+          $('tituloHistorial').textContent = `Historial de órdenes · ${boton.dataset.nombre}`;
+          $('hDesde').value = ''; $('hHasta').value = '';
+          $('seccionHistorial').classList.remove('hidden');
+          await cargarHistorial();
+          $('seccionHistorial').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        if (accion === 'editar') {
+          try {
+            const p = await AnkhInv.obtenerProveedor(id);
+            editandoId = id;
+            $('tituloForm').textContent = `Editando: ${p.razonSocial}`;
+            $('btnCancelar').classList.remove('hidden');
+            $('pRazon').value = p.razonSocial;
+            $('pIdent').value = p.identificacionTributaria; $('pIdent').disabled = true;   // no se cambia
+            $('pContacto').value = p.contactoNombre || '';
+            $('pTelefono').value = p.telefono;
+            $('pCorreo').value = p.correo;
+            $('pUbicacion').value = p.ubicacion || '';
+            $('pDireccion').value = p.direccion || '';
+            const ids = p.marcas.map(m => m.id);
+            document.querySelectorAll('#pMarcas input').forEach(c => c.checked = ids.includes(c.value));
+            $('seccionForm').scrollIntoView({ behavior: 'smooth' });
+          } catch (error) { AnkhApi.mostrar($('msgLista'), error.message, true); }
+        }
+      });
+
+      // ---------- arranque ----------
+      async function iniciar() {
+        try { marcas = await AnkhInv.listarMarcas(); } catch (error) { marcas = []; }
+        $('fMarca').innerHTML = U.opciones(marcas, m => m.id, m => m.nombre, 'Todas las marcas');
+        $('pMarcas').innerHTML = marcas.map(m =>
+          `<label class="filter-line"><input type="checkbox" value="${m.id}" /> ${AnkhApi.esc(m.nombre)}</label>`).join('')
+          || '<p class="status">Primero cree marcas en el catálogo.</p>';
+        if (esAdmin) $('seccionForm').classList.remove('hidden');
+        buscar();
+      }
+      if (yo) iniciar();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Dashboard de ventas</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Dashboard de ventas</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="admin.html">Panel</a>
+        </nav>
+      </header>
+
+      <section class="section-card card">
+        <h2>Dashboard de ventas</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <label>Desde <input type="date" id="fDesde" /></label>
+            <label>Hasta <input type="date" id="fHasta" /></label>
+          </div>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnFiltrar" type="button">Aplicar filtro</button>
+            <button class="button-secondary boton-chico" data-trimestre="1" type="button">1.er trimestre</button>
+            <button class="button-secondary boton-chico" data-trimestre="2" type="button">2.º trimestre</button>
+            <button class="button-secondary boton-chico" data-trimestre="3" type="button">3.er trimestre</button>
+            <button class="button-secondary boton-chico" data-trimestre="4" type="button">4.º trimestre</button>
+          </div>
+          <p id="msg" class="status hidden"></p>
+        </div>
+      </section>
+
+      <div id="contenido">
+        <section class="section-card card">
+          <div class="kpi-grid" id="kpis"></div>
+        </section>
+
+        <section class="section-card card">
+          <h2>Ventas totales por mes</h2>
+          <div class="barras" id="barrasMes"></div>
+        </section>
+
+        <section class="section-card card">
+          <h2>Productos más vendidos</h2>
+          <div class="barras barras-horizontales" id="barrasProductos"></div>
+        </section>
+      </div>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      // El dashboard es solo para la administradora (dueña del negocio)
+      const yo = U.exigirRol(['Administrador']);
+      const $ = (id) => document.getElementById(id);
+      const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+      function barra(etiqueta, valor, maximo, textoValor, extra) {
+        const porcentaje = maximo > 0 ? Math.max(4, Math.round((valor / maximo) * 100)) : 0;
+        return `<div class="barra-fila">
+                  <span class="barra-etiqueta">${AnkhApi.esc(etiqueta)}</span>
+                  <div class="barra-pista"><div class="barra-relleno" style="width:${porcentaje}%"></div></div>
+                  <span class="barra-valor">${AnkhApi.esc(textoValor)}${extra ? `<small> ${AnkhApi.esc(extra)}</small>` : ''}</span>
+                </div>`;
+      }
+
+      async function cargar() {
+        const desde = $('fDesde').value, hasta = $('fHasta').value;
+        try {
+          const d = await AnkhInv.dashboardVentas({ desde, hasta });
+          if (d.sinDatos) {
+            $('contenido').classList.add('hidden');
+            AnkhApi.mostrar($('msg'), 'No hay información disponible para el período seleccionado', true);
+            return;
+          }
+          U.ocultar($('msg'));
+          $('contenido').classList.remove('hidden');
+
+          const r = d.resumen;
+          $('kpis').innerHTML = [
+            ['Ventas totales', U.moneda(r.totalVentas)],
+            ['Cantidad de ventas', r.cantidadVentas],
+            ['Ticket promedio', U.moneda(r.ticketPromedio)],
+            ['Unidades vendidas', r.unidadesVendidas],
+            ['Descuentos otorgados', U.moneda(r.totalDescuentos)]
+          ].map(([t, v]) => `<div class="kpi"><span>${t}</span><strong>${v}</strong></div>`).join('');
+
+          // comparativo mensual: cada mes con su variacion contra el mes anterior
+          const maxMes = Math.max(...d.mensual.map(m => m.total));
+          $('barrasMes').innerHTML = d.mensual.map((m, i) => {
+            const anterior = i > 0 ? d.mensual[i - 1].total : null;
+            let variacion = '';
+            if (anterior) { const v = ((m.total - anterior) / anterior) * 100; variacion = `${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(1)}%`; }
+            return barra(`${MESES[m.mes - 1]} ${m.anio}`, m.total, maxMes, U.moneda(m.total), variacion);
+          }).join('');
+
+          const maxUnidades = Math.max(...d.productosTop.map(p => p.unidades));
+          $('barrasProductos').innerHTML = d.productosTop.map(p =>
+            barra(p.producto, p.unidades, maxUnidades, `${p.unidades} u.`, U.moneda(p.monto))).join('');
+        } catch (error) {
+          $('contenido').classList.add('hidden');
+          AnkhApi.mostrar($('msg'), error.message, true);
+        }
+      }
+
+      $('btnFiltrar').addEventListener('click', cargar);
+      document.querySelectorAll('[data-trimestre]').forEach(b => b.addEventListener('click', () => {
+        const q = Number(b.dataset.trimestre), anio = new Date().getFullYear();
+        $('fDesde').value = U.fechaISO(new Date(anio, (q - 1) * 3, 1));
+        $('fHasta').value = U.fechaISO(new Date(anio, q * 3, 0));
+        cargar();
+      }));
+
+      if (yo) {
+        const hoy = new Date();
+        $('fDesde').value = U.fechaISO(new Date(hoy.getFullYear(), 0, 1));
+        $('fHasta').value = U.fechaISO(hoy);
+        cargar();
+      }
+    </script>
+  </body>
+</html>

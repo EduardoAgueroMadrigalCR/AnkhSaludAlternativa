@@ -1,0 +1,21 @@
+CREATE TABLE [dbo].[Ventas] (
+    [Id]                  UNIQUEIDENTIFIER NOT NULL,
+    [Consecutivo]         INT IDENTITY(1,1) NOT NULL,
+    [Numero]              AS ('VEN-' + RIGHT('000000' + CAST([Consecutivo] AS VARCHAR(10)), 6)) PERSISTED,
+    [Fecha]               DATETIME         NOT NULL CONSTRAINT [DF_Ventas_Fecha] DEFAULT (GETDATE()),
+    [IdUsuario]           UNIQUEIDENTIFIER NULL,
+    [Cliente]             VARCHAR(150)     NULL,
+    [ClienteDocumento]    VARCHAR(30)      NULL,
+    [ClienteNombre]       VARCHAR(150)     NULL,
+    [ClienteCorreo]       VARCHAR(150)     NULL,
+    [Subtotal]            DECIMAL(14,2)    NOT NULL CONSTRAINT [DF_Ventas_Subtotal] DEFAULT (0),
+    [PorcentajeDescuento] DECIMAL(5,2)     NOT NULL CONSTRAINT [DF_Ventas_PorcDesc] DEFAULT (0),
+    [MontoDescuento]      DECIMAL(14,2)    NOT NULL CONSTRAINT [DF_Ventas_MontoDesc] DEFAULT (0),
+    [Total]               DECIMAL(14,2)    NOT NULL CONSTRAINT [DF_Ventas_Total] DEFAULT (0),
+    [Estado]              VARCHAR(20)      NOT NULL CONSTRAINT [DF_Ventas_Estado] DEFAULT ('Confirmada'),
+    [FechaAnulacion]      DATETIME         NULL,
+    [MotivoAnulacion]     VARCHAR(300)     NULL,
+    [IdUsuarioAnula]      UNIQUEIDENTIFIER NULL,
+    CONSTRAINT [PK_Ventas] PRIMARY KEY CLUSTERED ([Id] ASC),
+    CONSTRAINT [UQ_Ventas_Consecutivo] UNIQUE ([Consecutivo])
+);

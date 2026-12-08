@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ANKH | Reporte de movimientos</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="site-header">
+        <div class="site-brand">
+          <img src="images/ANKH-logo.png" alt="ANKH logo" />
+          <div><strong>ANKH</strong><span>Reporte de movimientos</span></div>
+        </div>
+        <nav class="site-nav">
+          <a href="index.html">Inicio</a>
+          <a href="admin.html">Panel</a>
+        </nav>
+      </header>
+
+      <section class="section-card card">
+        <h2>Movimientos de inventario</h2>
+        <div class="form-grid">
+          <div class="row-2">
+            <label>Desde <input type="date" id="fDesde" /></label>
+            <label>Hasta <input type="date" id="fHasta" /></label>
+          </div>
+          <div class="profile-actions">
+            <button class="button-primary" id="btnGenerar" type="button">Generar reporte</button>
+            <button class="button-secondary" id="btnExcel" type="button" disabled>Exportar a Excel</button>
+          </div>
+          <p id="msg" class="status hidden"></p>
+        </div>
+        <div class="tabla-scroll" style="margin-top:14px">
+          <table class="tabla-usuarios">
+            <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th>Clasificación</th><th>Cantidad</th><th>Stock</th><th>Motivo</th><th>Usuario</th></tr></thead>
+            <tbody id="cuerpo"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <script src="scripts/ankh-api.js"></script>
+    <script src="scripts/ankh-inventario.js"></script>
+    <script>
+      const U = AnkhInv.util;
+      const yo = U.exigirRol(['Administrador']);
+      const $ = (id) => document.getElementById(id);
+      let filtroGenerado = null;   // el Excel exporta exactamente lo que se ve en pantalla
+
+      const clase = { Entrada: 'etiqueta-ok', Salida: 'etiqueta-alerta', Ajuste: 'etiqueta' };
+
+      function leerRango() {
+        const desde = $('fDesde').value, hasta = $('fHasta').value;
+        if (!desde || !hasta) { AnkhApi.mostrar($('msg'), 'Seleccione la fecha inicial y la fecha final', true); return null; }
+        if (hasta < desde) { AnkhApi.mostrar($('msg'), 'El rango de fechas no es válido', true); return null; }
+        return { desde, hasta };
+      }
+
+      $('btnGenerar').addEventListener('click', async () => {
+        const rango = leerRango();
+        $('btnExcel').disabled = true; filtroGenerado = null;
+        if (!rango) { $('cuerpo').innerHTML = ''; return; }
+        try {
+          const lista = await AnkhInv.reporteMovimientos(rango);
+          $('cuerpo').innerHTML = lista.map(m => `
+            <tr>
+              <td>${U.fechaHora(m.fecha)}</td>
+              <td>${AnkhApi.esc(m.producto)} <small>(${AnkhApi.esc(m.codigoProducto)})</small></td>
+              <td>${AnkhApi.esc(m.tipo)}</td>
+              <td><span class="etiqueta ${clase[m.clasificacion] || ''}">${AnkhApi.esc(m.clasificacion)}</span></td>
+              <td>${m.cantidad > 0 ? '+' : ''}${m.cantidad}</td>
+              <td>${m.stockAnterior} → ${m.stockNuevo}</td>
+              <td>${AnkhApi.esc(m.motivo || '')}${m.numeroFactura ? ` <small>(${AnkhApi.esc(m.numeroFactura)})</small>` : ''}</td>
+              <td>${AnkhApi.esc(m.usuario || '—')}</td>
+            </tr>`).join('');
+          if (lista.length) {
+            AnkhApi.mostrar($('msg'), `${lista.length} movimientos en el período.`);
+            filtroGenerado = rango;
+            $('btnExcel').disabled = false;
+          } else {
+            AnkhApi.mostrar($('msg'), 'No hay movimientos de inventario en el período seleccionado.');
+          }
+        } catch (error) { $('cuerpo').innerHTML = ''; AnkhApi.mostrar($('msg'), error.message, true); }
+      });
+
+      $('btnExcel').addEventListener('click', async () => {
+        if (!filtroGenerado) return;
+        try { await AnkhInv.descargarReporteMovimientos(filtroGenerado); }
+        catch (error) { AnkhApi.mostrar($('msg'), error.message, true); }
+      });
+    </script>
+  </body>
+</html>
